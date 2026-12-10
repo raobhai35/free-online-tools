@@ -1,112 +1,191 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Free Online Tools</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;font-family:Arial;background:#f5f7fb;color:#172033}
-header{background:#172554;color:white;padding:22px 8%}
+body{margin:0;font-family:Arial,sans-serif;background:#f5f7fb;color:#172033}
+header{background:#172554;color:white;padding:22px 8%;font-size:24px;font-weight:bold}
 .hero{text-align:center;padding:45px 15px;background:#e0eaff}
 .container{max-width:950px;margin:30px auto;padding:15px}
 .card{background:white;padding:25px;border-radius:12px;margin-bottom:22px;box-shadow:0 3px 12px #0001}
-h2,h3{color:#2563eb}
+h2{color:#2563eb}
 textarea{width:100%;height:110px;padding:12px}
-button{background:#2563eb;color:white;border:0;padding:12px 20px;border-radius:7px;cursor:pointer}
-input{margin:15px 0}
+button{background:#2563eb;color:white;border:0;padding:12px 20px;border-radius:7px;cursor:pointer;margin-top:12px}
+input{margin:12px 0}
 footer{text-align:center;background:#172554;color:white;padding:20px}
 </style>
 </head>
 <body>
 
-<header><h2>Free Online Tools</h2></header>
+<header>Free Online Tools</header>
 
 <section class="hero">
-<h1>Free Online Tools for Everyone</h1>
-<p>Simple, fast and free tools to make your work easier.</p>
+<h1>Free Online Tools</h1>
+<p>Simple and free tools for your everyday work.</p>
 </section>
 
 <div class="container">
 
 <div class="card">
-<h2>📝 Word Counter</h2>
-<textarea id="words" placeholder="Enter your text..." oninput="countWords()"></textarea>
-<p id="result">Words: 0 | Characters: 0</p>
+<h2>Word Counter</h2>
+<textarea id="words" placeholder="Type or paste your text here..." oninput="countWords()"></textarea>
+<p id="wordResult">Words: 0 | Characters: 0</p>
 </div>
 
 <div class="card">
-<h2>🖼️ Image Compressor</h2>
-<p>Upload an image to reduce its file size.</p>
-<input type="file" id="imageInput" accept="image/*">
+<h2>Image Compressor</h2>
+<input type="file" id="imageFile" accept="image/*">
 <br>
-<label>Image Quality: <span id="qualityValue">70%</span></label>
-<br>
-<input type="range" id="quality" min="10" max="100" value="70">
+<label>Image Quality:</label>
+<input type="range" id="quality" min="20" max="90" value="70">
+<span id="qualityValue">70%</span>
 <br>
 <button onclick="compressImage()">Compress Image</button>
-<p id="status"></p>
-<a id="download" style="display:none" download="compressed-image.jpg">
-<button>Download Compressed Image</button>
-</a>
+<p id="imageStatus"></p>
+<a id="imageDownload" style="display:none" download="compressed-image.jpg">Download Compressed Image</a>
 </div>
 
 <div class="card">
-<h2>📄 PDF Tools</h2>
-<p>Coming Soon!</p>
+<h2>PDF Compressor</h2>
+<p>Select a PDF file to reduce its size.</p>
+<input type="file" id="pdfFile" accept="application/pdf">
+<br>
+<label>Compression Quality:</label>
+<select id="pdfQuality">
+<option value="0.35">High Compression</option>
+<option value="0.55" selected>Medium Compression</option>
+<option value="0.80">Better Quality</option>
+</select>
+<br>
+<button id="pdfButton" onclick="compressPDF()">Compress PDF</button>
+<p id="pdfStatus"></p>
+<a id="pdfDownload" style="display:none" download="compressed.pdf">Download Compressed PDF</a>
+<p><small>Note: PDF pages are converted to images. Text may no longer be selectable.</small></p>
 </div>
 
 </div>
 
-<footer>© 2026 Free Online Tools</footer>
+<footer>Free Online Tools</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
 <script>
 function countWords(){
-let t=document.getElementById("words").value;
-let w=t.trim()?t.trim().split(/\s+/).length:0;
-document.getElementById("result").innerText=
-"Words: "+w+" | Characters: "+t.length;
+ const text=document.getElementById("words").value.trim();
+ const words=text ? text.split(/\s+/).length : 0;
+ document.getElementById("wordResult").textContent=
+ "Words: "+words+" | Characters: "+document.getElementById("words").value.length;
 }
 
 document.getElementById("quality").oninput=function(){
-document.getElementById("qualityValue").innerText=this.value+"%";
+ document.getElementById("qualityValue").textContent=this.value+"%";
 };
 
-function compressImage(){
-let file=document.getElementById("imageInput").files[0];
-let status=document.getElementById("status");
-if(!file){status.innerText="Please select an image first.";return;}
-if(!file.type.startsWith("image/")){status.innerText="Invalid image file.";return;}
+async function compressImage(){
+ const file=document.getElementById("imageFile").files[0];
+ const status=document.getElementById("imageStatus");
+ if(!file){status.textContent="Please select an image.";return;}
 
-let img=new Image();
-let url=URL.createObjectURL(file);
+ status.textContent="Compressing...";
+ const img=new Image();
+ const url=URL.createObjectURL(file);
 
-img.onload=function(){
-let canvas=document.createElement("canvas");
-canvas.width=img.naturalWidth;
-canvas.height=img.naturalHeight;
-let ctx=canvas.getContext("2d");
-ctx.drawImage(img,0,0);
+ img.onload=function(){
+  const canvas=document.createElement("canvas");
+  canvas.width=img.width;
+  canvas.height=img.height;
+  canvas.getContext("2d").drawImage(img,0,0);
 
-let quality=Number(document.getElementById("quality").value)/100;
+  canvas.toBlob(function(blob){
+   if(!blob){status.textContent="Compression failed.";return;}
+   const downloadURL=URL.createObjectURL(blob);
+   const link=document.getElementById("imageDownload");
+   link.href=downloadURL;
+   link.style.display="inline-block";
+   status.textContent="Original: "+(file.size/1024).toFixed(1)+" KB | Compressed: "+(blob.size/1024).toFixed(1)+" KB";
+   URL.revokeObjectURL(url);
+  },"image/jpeg",document.getElementById("quality").value/100);
+ };
+ img.onerror=function(){status.textContent="Could not load image.";};
+ img.src=url;
+}
 
-canvas.toBlob(function(blob){
-if(!blob){status.innerText="Compression failed.";return;}
+if(window.pdfjsLib){
+ pdfjsLib.GlobalWorkerOptions.workerSrc=
+ "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+}
 
-let downloadUrl=URL.createObjectURL(blob);
-let link=document.getElementById("download");
-link.href=downloadUrl;
-link.style.display="inline-block";
-status.innerText="Original: "+(file.size/1024).toFixed(1)+
-" KB | Compressed: "+(blob.size/1024).toFixed(1)+" KB";
-},"image/jpeg",quality);
+async function compressPDF(){
+ const file=document.getElementById("pdfFile").files[0];
+ const status=document.getElementById("pdfStatus");
+ const button=document.getElementById("pdfButton");
+ const link=document.getElementById("pdfDownload");
 
-URL.revokeObjectURL(url);
-};
-img.onerror=function(){status.innerText="Could not read image.";};
-img.src=url;
+ if(!file){status.textContent="Please select a PDF file.";return;}
+ if(!window.pdfjsLib || !window.jspdf){
+  status.textContent="Tools are loading. Please refresh and try again.";return;
+ }
+
+ button.disabled=true;
+ link.style.display="none";
+ status.textContent="Compressing PDF... Please wait.";
+
+ try{
+  const quality=Number(document.getElementById("pdfQuality").value);
+  const data=new Uint8Array(await file.arrayBuffer());
+  const pdf=await pdfjsLib.getDocument({data}).promise;
+  const {jsPDF}=window.jspdf;
+  let output=null;
+
+  for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
+   status.textContent="Processing page "+pageNumber+" of "+pdf.numPages+"...";
+
+   const page=await pdf.getPage(pageNumber);
+   const viewport=page.getViewport({scale:1.5});
+   const canvas=document.createElement("canvas");
+   canvas.width=Math.ceil(viewport.width);
+   canvas.height=Math.ceil(viewport.height);
+
+   await page.render({
+    canvasContext:canvas.getContext("2d"),
+    viewport:viewport
+   }).promise;
+
+   const image=canvas.toDataURL("image/jpeg",quality);
+   const width=viewport.width/1.5;
+   const height=viewport.height/1.5;
+
+   if(!output){
+    output=new jsPDF({orientation:width>height?"landscape":"portrait",
+     unit:"pt",format:[width,height]});
+   }else{
+    output.addPage([width,height],width>height?"landscape":"portrait");
+   }
+
+   output.addImage(image,"JPEG",0,0,width,height);
+   canvas.width=1;
+   canvas.height=1;
+  }
+
+  const blob=output.output("blob");
+  const downloadURL=URL.createObjectURL(blob);
+  link.href=downloadURL;
+  link.style.display="inline-block";
+
+  status.textContent="Original: "+(file.size/1024).toFixed(1)+
+   " KB | New PDF: "+(blob.size/1024).toFixed(1)+" KB";
+
+ }catch(error){
+  status.textContent="Error: "+error.message;
+ }finally{
+  button.disabled=false;
+ }
 }
 </script>
-
 </body>
 </html>
