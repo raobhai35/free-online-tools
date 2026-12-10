@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -15,7 +14,9 @@ header{background:#172554;color:white;padding:22px 8%;font-size:24px;font-weight
 h2{color:#2563eb}
 textarea{width:100%;height:110px;padding:12px}
 button{background:#2563eb;color:white;border:0;padding:12px 20px;border-radius:7px;cursor:pointer;margin-top:12px}
-input{margin:12px 0}
+button:disabled{opacity:.6;cursor:wait}
+input,select{margin:12px 0}
+a{display:inline-block;margin-top:12px;color:#2563eb;font-weight:bold}
 footer{text-align:center;background:#172554;color:white;padding:20px}
 </style>
 </head>
@@ -64,7 +65,17 @@ footer{text-align:center;background:#172554;color:white;padding:20px}
 <button id="pdfButton" onclick="compressPDF()">Compress PDF</button>
 <p id="pdfStatus"></p>
 <a id="pdfDownload" style="display:none" download="compressed.pdf">Download Compressed PDF</a>
-<p><small>Note: PDF pages are converted to images. Text may no longer be selectable.</small></p>
+<p><small>Note: Pages are converted to images. Text may no longer be selectable.</small></p>
+</div>
+
+<div class="card">
+<h2>PDF Merger</h2>
+<p>Select two or more PDF files to combine them into one PDF.</p>
+<input type="file" id="mergeFiles" accept="application/pdf" multiple>
+<br>
+<button id="mergeButton" onclick="mergePDFs()">Merge PDFs</button>
+<p id="mergeStatus"></p>
+<a id="mergeDownload" style="display:none" download="merged.pdf">Download Merged PDF</a>
 </div>
 
 </div>
@@ -73,6 +84,7 @@ footer{text-align:center;background:#172554;color:white;padding:20px}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 
 <script>
 function countWords(){
@@ -103,15 +115,18 @@ async function compressImage(){
 
   canvas.toBlob(function(blob){
    if(!blob){status.textContent="Compression failed.";return;}
-   const downloadURL=URL.createObjectURL(blob);
    const link=document.getElementById("imageDownload");
-   link.href=downloadURL;
+   link.href=URL.createObjectURL(blob);
    link.style.display="inline-block";
-   status.textContent="Original: "+(file.size/1024).toFixed(1)+" KB | Compressed: "+(blob.size/1024).toFixed(1)+" KB";
+   status.textContent="Original: "+(file.size/1024).toFixed(1)+
+   " KB | Compressed: "+(blob.size/1024).toFixed(1)+" KB";
    URL.revokeObjectURL(url);
   },"image/jpeg",document.getElementById("quality").value/100);
  };
- img.onerror=function(){status.textContent="Could not load image.";};
+ img.onerror=function(){
+  status.textContent="Could not load image.";
+  URL.revokeObjectURL(url);
+ };
  img.src=url;
 }
 
@@ -128,12 +143,12 @@ async function compressPDF(){
 
  if(!file){status.textContent="Please select a PDF file.";return;}
  if(!window.pdfjsLib || !window.jspdf){
-  status.textContent="Tools are loading. Please refresh and try again.";return;
+  status.textContent="Tools are loading. Refresh and try again.";return;
  }
 
  button.disabled=true;
  link.style.display="none";
- status.textContent="Compressing PDF... Please wait.";
+ status.textContent="Compressing PDF...";
 
  try{
   const quality=Number(document.getElementById("pdfQuality").value);
@@ -144,7 +159,6 @@ async function compressPDF(){
 
   for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
    status.textContent="Processing page "+pageNumber+" of "+pdf.numPages+"...";
-
    const page=await pdf.getPage(pageNumber);
    const viewport=page.getViewport({scale:1.5});
    const canvas=document.createElement("canvas");
@@ -161,8 +175,10 @@ async function compressPDF(){
    const height=viewport.height/1.5;
 
    if(!output){
-    output=new jsPDF({orientation:width>height?"landscape":"portrait",
-     unit:"pt",format:[width,height]});
+    output=new jsPDF({
+     orientation:width>height?"landscape":"portrait",
+     unit:"pt",format:[width,height]
+    });
    }else{
     output.addPage([width,height],width>height?"landscape":"portrait");
    }
@@ -173,12 +189,54 @@ async function compressPDF(){
   }
 
   const blob=output.output("blob");
-  const downloadURL=URL.createObjectURL(blob);
-  link.href=downloadURL;
+  link.href=URL.createObjectURL(blob);
   link.style.display="inline-block";
-
   status.textContent="Original: "+(file.size/1024).toFixed(1)+
-   " KB | New PDF: "+(blob.size/1024).toFixed(1)+" KB";
+  " KB | New PDF: "+(blob.size/1024).toFixed(1)+" KB";
+
+ }catch(error){
+  status.textContent="Error: "+error.message;
+ }finally{
+  button.disabled=false;
+ }
+}
+
+async function mergePDFs(){
+ const files=document.getElementById("mergeFiles").files;
+ const status=document.getElementById("mergeStatus");
+ const button=document.getElementById("mergeButton");
+ const link=document.getElementById("mergeDownload");
+
+ if(files.length<2){
+  status.textContent="Please select at least 2 PDF files.";
+  return;
+ }
+
+ if(!window.PDFLib){
+  status.textContent="PDF library is loading. Refresh and try again.";
+  return;
+ }
+
+ button.disabled=true;
+ link.style.display="none";
+ status.textContent="Merging PDFs...";
+
+ try{
+  const merged=await PDFLib.PDFDocument.create();
+
+  for(let i=0;i<files.length;i++){
+   status.textContent="Adding PDF "+(i+1)+" of "+files.length+"...";
+   const bytes=await files[i].arrayBuffer();
+   const pdf=await PDFLib.PDFDocument.load(bytes);
+   const pages=await merged.copyPages(pdf,pdf.getPageIndices());
+   pages.forEach(page=>merged.addPage(page));
+  }
+
+  const result=await merged.save();
+  const blob=new Blob([result],{type:"application/pdf"});
+  link.href=URL.createObjectURL(blob);
+  link.style.display="inline-block";
+  status.textContent="Success! "+files.length+" PDFs merged.";
 
  }catch(error){
   status.textContent="Error: "+error.message;
